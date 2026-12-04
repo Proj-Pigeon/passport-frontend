@@ -669,6 +669,41 @@ export function createAdminHandlers(db: MockDb): RequestHandler[] {
           resource.published_configuration = { ...resource.configuration };
         return resourceWithEtag(db, bumpResource(resource));
       }),
+
+      ...(kind === 'application'
+        ? [
+            http.delete(`${prefix}/:resourceId`, ({ params, request }) => {
+              const guard = adminGuard(db, request, {
+                capability: 'applications:write',
+                write: true,
+              });
+              if (guard) {
+                return guard;
+              }
+              const resource = findResource(db, str(params['resourceId']));
+              if (!resource || resource.kind !== 'application') {
+                return notFound();
+              }
+              const mismatch = ifMatchFailure(request, resource.version);
+              if (mismatch) {
+                return mismatch;
+              }
+              if (resource.status === 'active') {
+                return envelope(409, 'conflict', 'Deactivate the application before deleting it.');
+              }
+              db.adminResources = db.adminResources.filter(
+                (entry) => entry.id !== resource.id && entry.application_id !== resource.id,
+              );
+              db.permissionDefinitions = db.permissionDefinitions.filter(
+                (entry) => entry.application_id !== resource.id,
+              );
+              return new HttpResponse(null, {
+                status: 204,
+                headers: { 'X-Request-ID': REQUEST_ID },
+              });
+            }),
+          ]
+        : []),
     );
 
     handlers.push(

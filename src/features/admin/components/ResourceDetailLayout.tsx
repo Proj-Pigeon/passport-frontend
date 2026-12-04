@@ -29,6 +29,7 @@ export function ResourceDetailLayout({ context }: { context: ResourceDetailConte
     parentApplicationId,
     activationBlocked,
     requestActivation,
+    requestDelete,
   } = context;
 
   const pendingCount = (resource.change_requests ?? []).filter(
@@ -132,14 +133,21 @@ export function ResourceDetailLayout({ context }: { context: ResourceDetailConte
                   {t('admin.resources.requestDeactivate')}
                 </Button>
               ) : (
-                <Button
-                  size="xs"
-                  variant="light"
-                  disabled={activationBlocked}
-                  onClick={() => requestActivation('activate')}
-                >
-                  {t('admin.resources.requestActivate')}
-                </Button>
+                <>
+                  <Button
+                    size="xs"
+                    variant="light"
+                    disabled={activationBlocked}
+                    onClick={() => requestActivation('activate')}
+                  >
+                    {t('admin.resources.requestActivate')}
+                  </Button>
+                  {kind === 'application' && requestDelete && (
+                    <Button size="xs" color="red" variant="light" onClick={requestDelete}>
+                      {t('admin.resources.deleteApplication')}
+                    </Button>
+                  )}
+                </>
               ))}
           </>
         }

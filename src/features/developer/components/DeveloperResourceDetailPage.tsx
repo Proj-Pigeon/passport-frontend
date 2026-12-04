@@ -33,6 +33,7 @@ import {
 
 import type { AdminResourceInput, AdminResourceView } from '@/api/endpoints/admin/types';
 import {
+  deleteDeveloperApplication,
   getDeveloperProtocolInfo,
   getDeveloperResource,
   patchDeveloperResource,
@@ -131,6 +132,7 @@ function DeveloperResourceDetail({
   data: { resource: AdminResourceView; etag: string };
 }) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const stepUp = useStepUp();
   const resource = data.resource;
@@ -160,6 +162,8 @@ function DeveloperResourceDetail({
   };
 
   const [activationModal, setActivationModal] = useState<'activate' | 'deactivate' | null>(null);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleteConfirmName, setDeleteConfirmName] = useState('');
 
   // Developer endpoints already enforce the developer role server-side.
   const canWrite = true;
@@ -200,6 +204,26 @@ function DeveloperResourceDetail({
     },
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: async () =>
+      stepUp.runWithStepUp(() => deleteDeveloperApplication(resourceId, data.etag), {
+        requireVerification: true,
+      }),
+    onSuccess: () => {
+      setDeleteModalOpen(false);
+      setDeleteConfirmName('');
+      notifications.show({
+        color: 'teal',
+        message: t('admin.resources.deleteApplicationSuccess'),
+      });
+      navigate('/account/developer', { replace: true });
+      queryClient.removeQueries({
+        queryKey: developerPanelKeys.resource('application', resourceId),
+      });
+      void queryClient.invalidateQueries({ queryKey: developerPanelKeys.all });
+    },
+  });
+
   const contextValue: DeveloperDetailContextValue = {
     kind,
     resourceId,
@@ -216,6 +240,14 @@ function DeveloperResourceDetail({
       activationMutation.reset();
       setActivationModal(action);
     },
+    requestDelete:
+      kind === 'application'
+        ? () => {
+            deleteMutation.reset();
+            setDeleteConfirmName('');
+            setDeleteModalOpen(true);
+          }
+        : undefined,
     configPending: configMutation.isPending,
     configError: configMutation.error,
     saveConfig: (configuration) => configMutation.mutate({ configuration }),
@@ -248,6 +280,44 @@ function DeveloperResourceDetail({
           }
         }}
       />
+
+      {kind === 'application' && (
+        <ReasonModal
+          opened={deleteModalOpen}
+          onClose={() => (deleteMutation.isPending ? undefined : setDeleteModalOpen(false))}
+          title={t('admin.resources.deleteApplicationTitle')}
+          description={t('admin.resources.deleteApplicationConfirm', {
+            name: resource.display_name,
+          })}
+          confirmLabel={t('admin.resources.deleteApplication')}
+          confirmColor="red"
+          confirmDisabled={deleteConfirmName !== resource.display_name}
+          pending={deleteMutation.isPending}
+          error={deleteMutation.error}
+          errorHint={
+            isApiError(deleteMutation.error) && deleteMutation.error.status === 409
+              ? t('admin.resources.deleteApplicationConflictHint')
+              : undefined
+          }
+          extraFields={
+            <TextInput
+              label={t('admin.resources.deleteApplicationInputLabel', {
+                name: resource.display_name,
+              })}
+              placeholder={resource.display_name}
+              value={deleteConfirmName}
+              onChange={(event) => setDeleteConfirmName(event.currentTarget.value)}
+              disabled={deleteMutation.isPending}
+              data-autofocus
+            />
+          }
+          onSubmit={() => {
+            if (deleteConfirmName === resource.display_name && !deleteMutation.isPending) {
+              deleteMutation.mutate();
+            }
+          }}
+        />
+      )}
     </>
   );
 }
@@ -269,6 +339,7 @@ export function DeveloperResourceDetailLayout({
     parentApplication,
     parentApplicationId,
     requestActivation,
+    requestDelete,
   } = context;
 
   const pendingCount = (resource.change_requests ?? []).filter(
@@ -361,9 +432,16 @@ export function DeveloperResourceDetailLayout({
                   {t('admin.resources.requestDeactivate')}
                 </Button>
               ) : (
-                <Button size="xs" variant="light" onClick={() => requestActivation('activate')}>
-                  {t('admin.resources.requestActivate')}
-                </Button>
+                <>
+                  <Button size="xs" variant="light" onClick={() => requestActivation('activate')}>
+                    {t('admin.resources.requestActivate')}
+                  </Button>
+                  {kind === 'application' && requestDelete && (
+                    <Button size="xs" color="red" variant="light" onClick={requestDelete}>
+                      {t('admin.resources.deleteApplication')}
+                    </Button>
+                  )}
+                </>
               ))}
           </>
         }

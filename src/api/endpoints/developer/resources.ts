@@ -138,6 +138,14 @@ export function requestDeveloperActivation(
   );
 }
 
+export function deleteDeveloperApplication(resourceId: string, etag: string) {
+  return apiVoid(`/v1/developer/applications/${encodeURIComponent(resourceId)}`, {
+    method: 'DELETE',
+    headers: { 'If-Match': etag },
+    scope: 'account',
+  });
+}
+
 export async function uploadDeveloperApplicationLogo(
   resourceId: string,
   image: Blob,

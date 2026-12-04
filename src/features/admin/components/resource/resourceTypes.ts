@@ -19,6 +19,7 @@ export interface ResourceDetailContextValue extends ResourceSectionProps {
   activationPending: boolean;
   activationBlocked: boolean;
   requestActivation: (action: 'activate' | 'deactivate') => void;
+  requestDelete?: () => void;
   configPending: boolean;
   configError: unknown;
   configSubmittedPending: boolean;

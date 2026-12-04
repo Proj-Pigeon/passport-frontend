@@ -138,4 +138,48 @@ describe('admin resource detail page', () => {
       expect(router.state.location.pathname).toBe('/admin/applications/adr_app/protocols'),
     );
   });
+
+  it('requires typing the application name before deleting a draft application and hides delete when active', async () => {
+    const user = userEvent.setup();
+    const maker = seedUser(mockDb);
+    signInAdmin(mockDb, maker, ['super_admin']);
+    grantAdminStepUp(mockDb);
+    seedAdminResource(mockDb, {
+      id: 'adr_active',
+      kind: 'application',
+      display_name: 'Active App',
+      status: 'active',
+    });
+    seedAdminResource(mockDb, {
+      id: 'adr_draft',
+      kind: 'application',
+      display_name: 'Draft App',
+      status: 'draft',
+    });
+
+    const activeView = renderRoute(['/admin/applications/adr_active/overview']);
+    expect(await screen.findByRole('heading', { name: 'Active App' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '删除应用' })).not.toBeInTheDocument();
+    activeView.unmount();
+
+    const { router } = renderRoute(['/admin/applications/adr_draft/overview']);
+    expect(await screen.findByRole('heading', { name: 'Draft App' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: '删除应用' }));
+
+    const dialog = await screen.findByRole('dialog');
+    const confirmBtn = within(dialog).getByRole('button', { name: '删除应用' });
+    expect(confirmBtn).toBeDisabled();
+
+    const input = within(dialog).getByRole('textbox');
+    await user.type(input, 'Wrong Name');
+    expect(confirmBtn).toBeDisabled();
+
+    await user.clear(input);
+    await user.type(input, 'Draft App');
+    expect(confirmBtn).toBeEnabled();
+
+    await user.click(confirmBtn);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/admin/applications'));
+    expect(mockDb.adminResources.find((item) => item.id === 'adr_draft')).toBeUndefined();
+  });
 });

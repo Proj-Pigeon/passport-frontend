@@ -12,13 +12,21 @@ import {
   SimpleGrid,
   Stack,
   Text,
+  TextInput,
   Tooltip,
 } from '@mantine/core';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { notifications } from '@mantine/notifications';
 import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Link, Navigate, useLocation, useOutletContext, useParams } from 'react-router';
+import {
+  Link,
+  Navigate,
+  useLocation,
+  useNavigate,
+  useOutletContext,
+  useParams,
+} from 'react-router';
 
 import type {
   AdminApprovableKind,
@@ -28,6 +36,7 @@ import type {
 } from '@/api/endpoints/admin/types';
 import {
   decideAdminApproval,
+  deleteAdminApplication,
   getAdminResource,
   patchAdminResource,
   requestAdminActivation,
@@ -141,6 +150,7 @@ interface AdminResourceDetailProps {
 
 function AdminResourceDetail({ kind, resourceId, data }: AdminResourceDetailProps) {
   const { t } = useTranslation();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { data: session } = useAdminSession();
   const stepUp = useAdminStepUp();
@@ -165,6 +175,8 @@ function AdminResourceDetail({ kind, resourceId, data }: AdminResourceDetailProp
     decision: 'approve' | 'reject';
   } | null>(null);
   const [activationModal, setActivationModal] = useState<'activate' | 'deactivate' | null>(null);
+  const [deleteModalOpen, setDeleteModalOpen] = useState(false);
+  const [deleteConfirmName, setDeleteConfirmName] = useState('');
 
   const writeCapability = kind === 'federation' ? 'federation:write' : 'applications:write';
   const canWrite = hasAdminCapability(session, writeCapability);
@@ -226,6 +238,28 @@ function AdminResourceDetail({ kind, resourceId, data }: AdminResourceDetailProp
     },
   });
 
+  const deleteMutation = useMutation({
+    mutationFn: async () =>
+      stepUp.runWithAdminStepUp(() => deleteAdminApplication(resourceId, data.etag)),
+    onSuccess: () => {
+      setDeleteModalOpen(false);
+      setDeleteConfirmName('');
+      notifications.show({
+        color: 'teal',
+        message: t('admin.resources.deleteApplicationSuccess'),
+      });
+      navigate('/admin/applications', { replace: true });
+      queryClient.removeQueries({ queryKey: adminKeys.resource('application', resourceId) });
+      void Promise.all([
+        queryClient.invalidateQueries({ queryKey: adminKeys.overview }),
+        queryClient.invalidateQueries({ queryKey: adminKeys.resourceKind('application') }),
+        queryClient.invalidateQueries({ queryKey: adminKeys.resourceKind('oauth') }),
+        queryClient.invalidateQueries({ queryKey: adminKeys.resourceKind('saml') }),
+        queryClient.invalidateQueries({ queryKey: adminKeys.permissions }),
+      ]);
+    },
+  });
+
   const contextValue: ResourceDetailContextValue = {
     kind,
     resourceId,
@@ -245,6 +279,14 @@ function AdminResourceDetail({ kind, resourceId, data }: AdminResourceDetailProp
       activationMutation.reset();
       setActivationModal(action);
     },
+    requestDelete:
+      kind === 'application'
+        ? () => {
+            deleteMutation.reset();
+            setDeleteConfirmName('');
+            setDeleteModalOpen(true);
+          }
+        : undefined,
     configPending: configMutation.isPending,
     configError: configMutation.error,
     configSubmittedPending:
@@ -287,6 +329,44 @@ function AdminResourceDetail({ kind, resourceId, data }: AdminResourceDetailProp
           }
         }}
       />
+
+      {kind === 'application' && (
+        <ReasonModal
+          opened={deleteModalOpen}
+          onClose={() => (deleteMutation.isPending ? undefined : setDeleteModalOpen(false))}
+          title={t('admin.resources.deleteApplicationTitle')}
+          description={t('admin.resources.deleteApplicationConfirm', {
+            name: resource.display_name,
+          })}
+          confirmLabel={t('admin.resources.deleteApplication')}
+          confirmColor="red"
+          confirmDisabled={deleteConfirmName !== resource.display_name}
+          pending={deleteMutation.isPending}
+          error={deleteMutation.error}
+          errorHint={
+            isApiError(deleteMutation.error) && deleteMutation.error.status === 409
+              ? t('admin.resources.deleteApplicationConflictHint')
+              : undefined
+          }
+          extraFields={
+            <TextInput
+              label={t('admin.resources.deleteApplicationInputLabel', {
+                name: resource.display_name,
+              })}
+              placeholder={resource.display_name}
+              value={deleteConfirmName}
+              onChange={(event) => setDeleteConfirmName(event.currentTarget.value)}
+              disabled={deleteMutation.isPending}
+              data-autofocus
+            />
+          }
+          onSubmit={() => {
+            if (deleteConfirmName === resource.display_name && !deleteMutation.isPending) {
+              deleteMutation.mutate();
+            }
+          }}
+        />
+      )}
 
       <ReasonModal
         opened={pendingDecision !== null}

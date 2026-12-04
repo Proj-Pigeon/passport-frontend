@@ -711,6 +711,30 @@ export function createAuthorizationHandlers(db: MockDb): RequestHandler[] {
         if (action === 'activate') resource.published_configuration = { ...resource.configuration };
         return HttpResponse.json({ id: changeId, status: 'applied' }, { status: 201 });
       }),
+      ...(kind === 'application'
+        ? [
+            http.delete(`${path}/:id`, ({ request, params }) => {
+              const denied = developerGuard(db, request);
+              if (denied) return denied;
+              const resource = ownedDeveloperResources(db, 'application').find(
+                (item) => item.id === params.id,
+              );
+              if (!resource) return notFound();
+              const conflict = match(request, resource.version);
+              if (conflict) return conflict;
+              if (resource.status === 'active') {
+                return envelope(409, 'conflict', 'Deactivate the application before deleting it.');
+              }
+              db.developerResources = db.developerResources.filter(
+                (item) => item.id !== resource.id && item.application_id !== resource.id,
+              );
+              db.permissionDefinitions = db.permissionDefinitions.filter(
+                (entry) => entry.application_id !== resource.id,
+              );
+              return new HttpResponse(null, { status: 204 });
+            }),
+          ]
+        : []),
     );
   }
 

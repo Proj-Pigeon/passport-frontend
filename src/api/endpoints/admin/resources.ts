@@ -102,6 +102,14 @@ export function requestAdminActivation(
   );
 }
 
+export function deleteAdminApplication(resourceId: string, etag: string) {
+  return apiVoid(`/admin/v1/applications/${encodeURIComponent(resourceId)}`, {
+    method: 'DELETE',
+    headers: { 'If-Match': etag },
+    scope: 'admin',
+  });
+}
+
 export function decideAdminApproval(
   kind: 'federation',
   resourceId: string,

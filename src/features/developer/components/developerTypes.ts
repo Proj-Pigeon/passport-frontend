@@ -16,6 +16,7 @@ export interface DeveloperDetailContextValue extends DeveloperSectionProps {
   parentApplication?: AdminResourceView | null;
   parentApplicationId: string | null;
   requestActivation: (action: 'activate' | 'deactivate') => void;
+  requestDelete?: () => void;
   configPending: boolean;
   configError: unknown;
   saveConfig: (configuration: Record<string, unknown>) => void;
